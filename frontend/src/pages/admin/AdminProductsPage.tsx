@@ -19,6 +19,8 @@ export default function AdminProductsPage() {
     packaging_info: '', specifications: '', is_featured: false,
     category_id: '' as string | number,
   });
+  const [productImageFile, setProductImageFile] = useState<File | null>(null);
+  const [uploadingProductImage, setUploadingProductImage] = useState(false);
 
   const { data: categories } = useQuery({
     queryKey: ['product-categories'],
@@ -35,7 +37,6 @@ export default function AdminProductsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
       toast.success('Product created');
-      resetForm();
     },
     onError: () => toast.error('Failed to create product'),
   });
@@ -45,7 +46,6 @@ export default function AdminProductsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
       toast.success('Product updated');
-      resetForm();
     },
     onError: () => toast.error('Failed to update product'),
   });
@@ -61,6 +61,7 @@ export default function AdminProductsPage() {
 
   const resetForm = () => {
     setForm({ name: '', slug: '', short_description: '', description: '', price: '', unit: '', origin: '', harvest_season: '', packaging_info: '', specifications: '', is_featured: false, category_id: '' });
+    setProductImageFile(null);
     setEditingId(null);
     setShowForm(false);
   };
@@ -84,7 +85,7 @@ export default function AdminProductsPage() {
     setShowForm(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload: Record<string, unknown> = {
       name: form.name,
@@ -100,10 +101,33 @@ export default function AdminProductsPage() {
       is_featured: form.is_featured,
       category_id: form.category_id ? Number(form.category_id) : undefined,
     };
-    if (editingId) {
-      updateMutation.mutate({ id: editingId, data: payload });
-    } else {
-      createMutation.mutate(payload);
+    
+    try {
+      let productId = editingId;
+      
+      if (editingId) {
+        await updateMutation.mutateAsync({ id: editingId, data: payload });
+      } else {
+        const newProduct = await createMutation.mutateAsync(payload);
+        productId = newProduct.id;
+      }
+      
+      // Upload image if selected
+      if (productImageFile && productId) {
+        setUploadingProductImage(true);
+        try {
+          await productsApi.uploadProductImage(productId, productImageFile, true);
+          queryClient.invalidateQueries({ queryKey: ['admin-products'] });
+          toast.success('Image uploaded');
+        } catch (error) {
+          toast.error('Failed to upload image');
+        }
+        setUploadingProductImage(false);
+      }
+      
+      resetForm();
+    } catch (error) {
+      // Error already handled by mutation
     }
   };
 
@@ -189,9 +213,18 @@ export default function AdminProductsPage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Packaging Info</label>
               <textarea rows={2} value={form.packaging_info} onChange={(e) => setForm({ ...form, packaging_info: e.target.value })} className="input-field resize-none" />
             </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Product Image</label>
+              <input 
+                type="file" 
+                accept="image/*" 
+                onChange={(e) => setProductImageFile(e.target.files?.[0] || null)} 
+                className="text-sm"
+              />
+            </div>
             <div className="flex gap-3">
-              <button type="submit" className="btn-primary text-sm" disabled={createMutation.isPending || updateMutation.isPending}>
-                {editingId ? 'Update' : 'Create'} Product
+              <button type="submit" className="btn-primary text-sm" disabled={createMutation.isPending || updateMutation.isPending || uploadingProductImage}>
+                {uploadingProductImage ? 'Uploading...' : editingId ? 'Update' : 'Create'} Product
               </button>
               <button type="button" onClick={resetForm} className="btn-outline text-sm">Cancel</button>
             </div>

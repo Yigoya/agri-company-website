@@ -1,15 +1,16 @@
 from pydantic_settings import BaseSettings
 from typing import List
+from pathlib import Path
 
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "GreenFields Agriculture API"
     API_V1_STR: str = "/api/v1"
 
-    POSTGRES_USER: str = "agriuser"
-    POSTGRES_PASSWORD: str = "agripass123"
+    POSTGRES_USER: str = "root"
+    POSTGRES_PASSWORD: str = "Ya+371240"
     POSTGRES_DB: str = "agridb"
-    POSTGRES_HOST: str = "postgres"
+    POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: str = "5432"
 
     @property
@@ -29,7 +30,7 @@ class Settings(BaseSettings):
         "http://localhost:5173",
     ]
 
-    UPLOAD_DIR: str = "/app/uploads"
+    UPLOAD_DIR: str = str(Path(__file__).parent.parent.parent / "uploads")
 
     ADMIN_EMAIL: str = "admin@greenfields.com"
     ADMIN_PASSWORD: str = "admin123"

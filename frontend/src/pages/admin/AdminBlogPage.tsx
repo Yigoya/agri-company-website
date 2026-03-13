@@ -15,6 +15,8 @@ export default function AdminBlogPage() {
     title: '', slug: '', excerpt: '', content: '',
     cover_image: '', author: '', tags: '', is_published: false,
   });
+  const [coverImageFile, setCoverImageFile] = useState<File | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-blog', page],
@@ -52,33 +54,53 @@ export default function AdminBlogPage() {
 
   const resetForm = () => {
     setForm({ title: '', slug: '', excerpt: '', content: '', cover_image: '', author: '', tags: '', is_published: false });
+    setCoverImageFile(null);
     setEditingId(null);
     setShowForm(false);
   };
 
-  const handleEdit = (post: Record<string, unknown>) => {
+  const handleEdit = async (post: Record<string, unknown>) => {
+    // Fetch full post details to get content
+    const fullPost = await blogApi.getPost(post.slug as string);
     setForm({
-      title: post.title as string || '',
-      slug: post.slug as string || '',
-      excerpt: post.excerpt as string || '',
-      content: post.content as string || '',
-      cover_image: post.cover_image as string || '',
-      author: post.author as string || '',
-      tags: post.tags as string || '',
-      is_published: post.is_published as boolean || false,
+      title: fullPost.title || '',
+      slug: fullPost.slug || '',
+      excerpt: fullPost.excerpt || '',
+      content: fullPost.content || '',
+      cover_image: fullPost.cover_image || '',
+      author: fullPost.author || '',
+      tags: fullPost.tags || '',
+      is_published: fullPost.is_published || false,
     });
     setEditingId(post.id as number);
     setShowForm(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    let coverImageUrl = form.cover_image;
+    
+    // Upload cover image if selected
+    if (coverImageFile) {
+      setUploadingCover(true);
+      try {
+        const response = await blogApi.uploadImage(coverImageFile);
+        coverImageUrl = response.url;
+      } catch (error) {
+        toast.error('Failed to upload cover image');
+        setUploadingCover(false);
+        return;
+      }
+      setUploadingCover(false);
+    }
+    
     const payload: Record<string, unknown> = {
       title: form.title,
       slug: form.slug || slugify(form.title),
       excerpt: form.excerpt || undefined,
       content: form.content,
-      cover_image: form.cover_image || undefined,
+      cover_image: coverImageUrl || undefined,
       author: form.author || undefined,
       tags: form.tags || undefined,
       is_published: form.is_published,
@@ -126,6 +148,22 @@ export default function AdminBlogPage() {
               <textarea rows={2} value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} className="input-field resize-none" />
             </div>
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Cover Image</label>
+              <div className="flex items-center gap-3">
+                <input 
+                  type="file" 
+                  accept="image/*" 
+                  onChange={(e) => setCoverImageFile(e.target.files?.[0] || null)} 
+                  className="text-sm"
+                />
+                {form.cover_image && !coverImageFile && (
+                  <a href={form.cover_image} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">
+                    View current
+                  </a>
+                )}
+              </div>
+            </div>
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Content * (Markdown supported)</label>
               <textarea rows={12} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-field resize-none font-mono text-sm" required />
             </div>
@@ -134,8 +172,8 @@ export default function AdminBlogPage() {
               <label htmlFor="published" className="text-sm font-medium text-gray-700">Publish immediately</label>
             </div>
             <div className="flex gap-3">
-              <button type="submit" className="btn-primary text-sm" disabled={createMutation.isPending || updateMutation.isPending}>
-                {editingId ? 'Update' : 'Create'} Post
+              <button type="submit" className="btn-primary text-sm" disabled={createMutation.isPending || updateMutation.isPending || uploadingCover}>
+                {uploadingCover ? 'Uploading...' : editingId ? 'Update' : 'Create'} Post
               </button>
               <button type="button" onClick={resetForm} className="btn-outline text-sm">Cancel</button>
             </div>
@@ -171,6 +209,14 @@ export default function AdminBlogPage() {
                     <td className="px-4 py-3 text-gray-500">{formatDate(post.created_at)}</td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
+                        {!post.is_published && (
+                          <button
+                            onClick={() => updateMutation.mutate({ id: post.id, data: { is_published: true } })}
+                            className="text-xs text-green-600 hover:text-green-700 font-medium"
+                          >
+                            Publish
+                          </button>
+                        )}
                         <button onClick={() => handleEdit(post as unknown as Record<string, unknown>)} className="text-xs text-blue-600 hover:text-blue-700 font-medium">Edit</button>
                         <button
                           onClick={() => { if (confirm('Delete this post?')) deleteMutation.mutate(post.id); }}
